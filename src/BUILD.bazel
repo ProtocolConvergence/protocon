@@ -1,5 +1,5 @@
 load("@fildesh//tool/bazel:fildesh_run.bzl", "fildesh_run")
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_peg//peg:defs.bzl", "cc_parsing_expression_grammar")
 
 package(

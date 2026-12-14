@@ -4,7 +4,7 @@ common --registry=https://raw.githubusercontent.com/bazelbuild/bazel-central-reg
 common --cxxopt=-std=c++17
 
 # Testing.
-build:standard_test_platform --disk_cache=~/.cache/bazel
+build:standard_test_platform --disk_cache=~/.cache/bazel-disk-cache
 
 # Valgrind.
 build:valgrind --run_under='valgrind --trace-children=yes --track-fds=yes --leak-check=full --show-leak-kinds=all'
