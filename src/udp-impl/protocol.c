@@ -208,7 +208,7 @@ RandomMod(uint n)
 
 /** Randomize & 1 */
   Bool
-random_Bool()
+random_Bool(void)
 {
   uint8_t x = 0;
   Randomize( x );
@@ -1103,13 +1103,9 @@ int main(int argc, char** argv)
   int argi = 1;
   timer_t timeout_id;
   uint timeout_ms = 0;
+  struct sigaction action = {.sa_handler = on_signal};
   (void) argc;
 
-  /* remove("shared-resource"); */
-
-  struct sigaction action;
-  Zeroize(action);
-  action.sa_handler = on_signal;
   sigemptyset(&action.sa_mask);
   sigaction(SIGTERM, &action, NULL);
   sigaction(SIGINT, &action, NULL);
@@ -1143,17 +1139,11 @@ int main(int argc, char** argv)
 
   init_timeout(&timeout_id);
 
-
   while (!terminating)
   {
     Packet pkt[1];
-    int stat;
-    struct pollfd pfd[1];
-
-    pfd->fd = st->fd;
-    pfd->events = POLLIN;
-    pfd->revents = 0;
-    stat = poll(pfd, 1, timeout_ms);
+    struct pollfd pfd = {.fd = st->fd, .events = POLLIN};
+    int stat = poll(&pfd, 1, timeout_ms);
 
     if (terminating)
       break;
