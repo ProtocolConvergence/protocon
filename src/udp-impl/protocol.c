@@ -1126,7 +1126,7 @@ int main(int argc, char** argv)
       BailOut(1, "Second argument must be a positive unsigned int.");
     argi += 1;
 #endif
-    init_State(st, PcIdx, NPcs);
+    if (init_State(st, PcIdx, NPcs) != 0) return 1;
   }
 
   if (argv[argi] && 0 == strcmp("-o-log", argv[argi])) {
