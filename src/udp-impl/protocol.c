@@ -1056,32 +1056,15 @@ handle_timeout (State* st)
   }
 }
 
-static Bool terminating = 0;
-/** Terminates program */
-static 
-  void 
-set_term_flag()
-{
-  terminating = 1;
-}
+/** Flags for the event loop, to avoid interrupting a program action.**/
+static volatile sig_atomic_t terminating, randomize_requested, print_requested;
 
-/** Calls randomize_State to randomize process state */
-static
-  void 
-randomize_process_state()
+static void
+on_signal(int sig)
 {
-  signal(SIGUSR1, randomize_process_state);
-  randomize_State(&StateOfThisProcess);
-}
-
-/** Prints StateOfThisProcess */
-static 
-  void 
-print_process_state()
-{
-  State* st = &StateOfThisProcess;
-  signal(SIGUSR2, print_process_state);
-  action_assign_hook(st->pc, st->values, st->values);
+  if (sig == SIGUSR1) randomize_requested = 1;
+  else if (sig == SIGUSR2) print_requested = 1;
+  else terminating = 1;
 }
 
 /** Initializes timeout */
@@ -1124,13 +1107,14 @@ int main(int argc, char** argv)
 
   /* remove("shared-resource"); */
 
-  // The two common kill signals try to cleanly exit.
-  signal(SIGTERM, set_term_flag);
-  signal(SIGINT, set_term_flag);
-  // The first user signal randomizes all protocol data!
-  signal(SIGUSR1, randomize_process_state);
-  // The second user signal is for information.
-  signal(SIGUSR2, print_process_state);
+  struct sigaction action;
+  Zeroize(action);
+  action.sa_handler = on_signal;
+  sigemptyset(&action.sa_mask);
+  sigaction(SIGTERM, &action, NULL);
+  sigaction(SIGINT, &action, NULL);
+  sigaction(SIGUSR1, &action, NULL);
+  sigaction(SIGUSR2, &action, NULL);
 
   {
     uint PcIdx;
@@ -1173,6 +1157,16 @@ int main(int argc, char** argv)
 
     if (terminating)
       break;
+    const Bool interrupted = stat < 0 && errno == EINTR;
+    if (randomize_requested) {
+      randomize_requested = 0;
+      randomize_State(st);
+    }
+    if (print_requested) {
+      print_requested = 0;
+      action_assign_hook(st->pc, st->values, st->values);
+    }
+    if (interrupted) continue;
 
     // Force state to be one that underlying process considers valid.
     // The underlying protocol could take advantage of this for detection
