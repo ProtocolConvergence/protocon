@@ -128,6 +128,8 @@ hash32_wang(uint32_t seed)
 init_rng_State (State* st, uint PcIdx)
 {
   st->rng[0] = hash32_wang(PcIdx+1);
+  /* Xorshift gets stuck at zero for process 60. No valid PcIdx+1 is 0.*/
+  if (st->rng[0] == 0) st->rng[0] = hash32_wang(0);
   st->rng[1] = hash32_wang(PcIdx);
 }
 
