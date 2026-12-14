@@ -22,37 +22,31 @@ struct Packet
   uint8_t values[Max_NVariables];
 };
 
-#if 0
-// TODO: Will the shake steps ever be used?
-// Is there some efficiency gain?
-#define NakShakeStep 0
-#define ReqShakeStep 1
-#define SynShakeStep 2
-#define AckShakeStep 3
-#endif
-
 struct Channel
 {
   SeqId seq;
   SeqId adj_seq;
-  struct sockaddr_storage host;
   Bool adj_acknowledged;
-  //uint8_t shake_step;
   Bool reply;
   uint32_t n_timeout_skips;
-  /* The rest is for convenience.*/
+
+  /* Preserved by randomize_State.*/
+  struct sockaddr_storage host;
   uint adj_PcIdx;
 };
 
 struct State
 {
-  fd_t fd;
   uint32_t enabled;
   uint8_t values[Max_NVariables];
   Channel channels[Max_NChannels];
-  /* The rest is for convenience.*/
+
+  /* Preserved by randomize_State.*/
+  fd_t fd;
   PcIden pc;
   FILE* logf;
+
+  /* Advances normally during fault injection.*/
   uint32_t rng[2];
 };
 
@@ -232,7 +226,6 @@ CMD_seq(Channel* channel)
   seq->idx += 1;
   Randomize( seq->key );
   channel->adj_acknowledged = 0;
-  //channel->shake_step = NakShakeStep;
   channel->reply = 1;
 }
 
@@ -360,48 +353,14 @@ init_Channel(Channel* channel, State* st)
   }
 }
 
-/**
- * Randomly assign all protocol data within reason.
- *
- * Basically this means that we randomize all data that does not
- * define the topology or interact with the operating system.
- * A comprehensive list of all data that is not randomized follows.
- *
- * Essential data NOT randomized:
- * - {State.fd}, the socket file descriptor.
- * - {Channel.host}, host information for adjacent process.
- * - Timing variables in main().
- * - Program counter.
- * - Operating system data.
- *
- * Convenience data NOT randomized:
- * - {State.pc.idx}, this process index.
- * - {State.pc.npcs}, the number of processes.
- * - {State.logf}, pointer to log file.
- * - {State.rng}, data for random numbers.
- * - {Channel.adj_PcIdx}, adjacent process index.
- * - {terminating}, flag that tells this program to terminate.
- *
- * It is easy to verify that everything else is randomized.
- */
+/* Corrupt only protocol state, not the topology or OS resources.*/
   void
 randomize_State(State* st)
 {
-  State tmp;
-  Randomize( tmp );
-
-  tmp.fd = st->fd;
-  tmp.pc.idx = st->pc.idx;
-  tmp.pc.npcs = st->pc.npcs;
-  tmp.logf = st->logf;
-  memcpy(tmp.rng, st->rng, sizeof(st->rng));
-
+  randomize(st, offsetof(State, channels));
   for (uint i = 0; channel_idx_ck(st->pc, i); ++i) {
-    tmp.channels[i].host  = st->channels[i].host;
-    tmp.channels[i].adj_PcIdx  = st->channels[i].adj_PcIdx;
+    randomize(&st->channels[i], offsetof(Channel, host));
   }
-
-  *st = tmp;
 }
 
 /**
