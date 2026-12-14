@@ -1,3 +1,5 @@
+#ifndef PROTOCON_UDP_PROTOCOL_H_
+#define PROTOCON_UDP_PROTOCOL_H_
 
 #include <stddef.h>
 #include <stdint.h>
@@ -72,5 +74,5 @@ static void
 action_assign(PcIden pc, uint8_t* values);
 static void
 action_assign_hook(PcIden pc, const uint8_t* x_pre, const uint8_t* x_img);
-#include "act.h"
 
+#endif /* PROTOCON_UDP_PROTOCOL_H_ */

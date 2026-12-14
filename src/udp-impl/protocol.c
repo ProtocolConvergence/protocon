@@ -1,4 +1,7 @@
+#ifndef PROTOCON_UDP_PROTOCOL_H_
 #include "protocol.h"
+#include "act.h"
+#endif
 
 typedef struct SeqId SeqId;
 typedef struct Packet Packet;
