@@ -294,7 +294,7 @@ IntPFmla::defeq_binop(const IntPFmla& b, IntPFmla::BinIntOp op)
 
 #define foreach_a for (zuint idx_a = 0; idx_a < n; ++idx_a)
 #define val_a() a.state_map[idx_a]
-#define val_b() intmap_coerce_lookup(a, b, idx_a, vbl_map, &state_a[0], &state_b[0])
+#define val_b() intmap_coerce_lookup(a, b, idx_a, vbl_map, state_a.data(), state_b.data())
   switch (op)
   {
   case IntPFmla::AddOp:
@@ -386,7 +386,7 @@ IntPFmla::cmp(const IntPFmla& b, Bit c_lt, Bit c_eq, Bit c_gt) const
 
   PFmla disj( false );
   for (zuint idx_a = 0; idx_a < n; ++idx_a) {
-    int x = intmap_coerce_lookup(a, b, idx_a, vbl_map, &state_a[0], &state_b[0]);
+    int x = intmap_coerce_lookup(a, b, idx_a, vbl_map, state_a.data(), state_b.data());
 
     if (false
         || ((c_lt != 0) && (a.state_map[idx_a] <  x))
@@ -394,7 +394,7 @@ IntPFmla::cmp(const IntPFmla& b, Bit c_lt, Bit c_eq, Bit c_gt) const
         || ((c_gt != 0) && (a.state_map[idx_a] >  x))
        )
     {
-      disj |= PFmla::of_state(&state_a[0], a.vbls, a.ctx);
+      disj |= PFmla::of_state(state_a.data(), a.vbls, a.ctx);
     }
   }
   return disj;
@@ -438,12 +438,12 @@ IntPFmla::img_eq(const IntPFmla& b) const
       PFmla disj_a( false );
       PFmla disj_b( false );
       for (zuint i = 0; i < idcs_a.sz(); ++i) {
-        state_of_index (&state_a[0], idcs_a[i], a.doms);
-        disj_a |= PFmla::of_img_state(&state_a[0], a.vbls, a.ctx);
+        state_of_index(state_a.data(), idcs_a[i], a.doms);
+        disj_a |= PFmla::of_img_state(state_a.data(), a.vbls, a.ctx);
       }
       for (zuint i = 0; i < idcs_b.sz(); ++i) {
-        state_of_index (&state_b[0], idcs_b[i], b.doms);
-        disj_b |= PFmla::of_state(&state_b[0], b.vbls, b.ctx);
+        state_of_index(state_b.data(), idcs_b[i], b.doms);
+        disj_b |= PFmla::of_state(state_b.data(), b.vbls, b.ctx);
       }
       disj |= (disj_a & disj_b);
 
