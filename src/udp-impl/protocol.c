@@ -236,7 +236,7 @@ static
   Bool
 channel_idx_ck(PcIden pc, uint i)
 {
-  return pc.idx != process_of_channel(pc, i);
+  return i < Max_NChannels && pc.idx != process_of_channel(pc, i);
 }
 
 /**
@@ -684,6 +684,23 @@ CMD_act(State* st, Bool modify)
   return 0;
 }
 
+static
+  Bool
+receive_values(const Packet* pkt, const Channel* channel, State* st)
+{
+  Bool changed = 0;
+  const uint channel_idx = IdxElt(st->channels, channel);
+  for (uint i = 0; i < Max_NVariables; ++i) {
+    const uint v = variable_of_channel(st->pc, channel_idx, i, 0);
+    if (v >= Max_NVariables) break;
+    if (st->values[v] != pkt->values[i]) {
+      st->values[v] = pkt->values[i];
+      changed = 1;
+    }
+  }
+  return changed;
+}
+
 /**
  * Send the current process state to some neighbor
  * using a custom {enabled} value.
@@ -830,7 +847,6 @@ handle_recv (Packet* pkt, Channel* channel, State* st)
 {
   Bool bcast = 0;
   Bool reply = 0;
-  Bool adj_acted = 0;
 
   // If the packet doesn't know this process's sequence number,
   // then reply with the current data.
@@ -862,16 +878,7 @@ handle_recv (Packet* pkt, Channel* channel, State* st)
     return 1;
   }
 
-  // Update the current values of the adjacent process's states.
-  for (uint i = 0; i < Max_NVariables; ++i) {
-    const uint vbl_idx = variable_of_channel(st->pc, IdxElt(st->channels, channel), i, 0);
-    if (vbl_idx >= Max_NVariables)
-      break;
-    if (st->values[vbl_idx] != pkt->values[i]) {
-      st->values[vbl_idx] = pkt->values[i];
-      adj_acted = 1;
-    }
-  }
+  const Bool adj_acted = receive_values(pkt, channel, st);
 
   if (st->enabled != 0) {
     // This process is enabled and waiting to act.
