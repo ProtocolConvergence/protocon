@@ -593,20 +593,26 @@ eq_sockaddr(struct sockaddr_storage* a, struct sockaddr_storage* b)
   Channel*
 recv_Packet (Packet* pkt, State* st)
 {
-  int cc;
-  struct sockaddr_storage host[1];
-  socklen_t sz = sizeof(*host);
-  Zeroize( *host );
-  cc = recvfrom(st->fd, pkt, sizeof(*pkt), 0, (struct sockaddr*)host, &sz);
-  if (cc != sizeof(*pkt)) {
-    return 0;
-    BailOut(0, "recvfrom()");
+  struct sockaddr_storage host = {0};
+  struct iovec data = {
+    .iov_base = pkt,
+    .iov_len = sizeof(*pkt),
+  };
+  struct msghdr msg = {
+    .msg_name = &host,
+    .msg_namelen = sizeof(host),
+    .msg_iov = &data,
+    .msg_iovlen = 1,
+  };
+  ssize_t cc = recvmsg(st->fd, &msg, 0);
+  if (cc != sizeof(*pkt) || (msg.msg_flags & MSG_TRUNC)) {
+    return NULL;
   }
   ntoh_Packet(pkt);
 
   for (uint i = 0; channel_idx_ck(st->pc, i); ++i) {
     Channel* channel = &st->channels[i];
-    if (eq_sockaddr(&channel->host, host)) {
+    if (eq_sockaddr(&channel->host, &host)) {
       if (ShowCommunication) {
         char local_vals_buf[100];
         char channel_vals_buf[100];
@@ -624,8 +630,7 @@ recv_Packet (Packet* pkt, State* st)
     }
   }
 
-  return 0;
-  //BailOut(0, "who sent the message?");
+  return NULL;
 }
 
 /**
