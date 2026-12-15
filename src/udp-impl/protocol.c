@@ -701,27 +701,29 @@ receive_values(const Packet* pkt, const Channel* channel, State* st)
   return changed;
 }
 
-/**
- * Send the current process state to some neighbor
- * using a custom {enabled} value.
- */
+static
   void
-CMD_send1(Channel* channel, State* st, uint32_t enabled)
+CMD_send_to(Channel* channel, State* st, uint32_t enabled, SeqId dst, Packet* pkt)
 {
-  Packet pkt[1];
   pkt->src_seq = channel->seq;
-  pkt->dst_seq = channel->adj_seq;
+  pkt->dst_seq = dst;
   pkt->enabled = enabled;
-  Zeroize( pkt->values );
   for (uint i = 0; i < Max_NVariables; ++i) {
     const uint vbl_idx =
       variable_of_channel(st->pc, IdxElt(st->channels, channel), i, 1);
     if (vbl_idx >= Max_NVariables)  break;
     pkt->values[i] = st->values[vbl_idx];
   }
-  channel->n_timeout_skips = NQuickTimeouts-1;
   channel->reply = 0;
   send_Packet(pkt, &channel->host, st);
+}
+
+  void
+CMD_send1(Channel* channel, State* st, uint32_t enabled)
+{
+  Packet pkt = {0};
+  channel->n_timeout_skips = NQuickTimeouts-1;
+  CMD_send_to(channel, st, enabled, channel->adj_seq, &pkt);
 }
 
 /**
@@ -858,23 +860,9 @@ handle_recv (Packet* pkt, Channel* channel, State* st)
         return 0;
       }
     }
-    pkt->dst_seq = pkt->src_seq;
-    pkt->src_seq = channel->seq;
-    if (st->enabled != 0 && st->enabled < pkt->enabled) {
-      pkt->enabled = 0;
-      pkt->enabled = ~pkt->enabled;
-    }
-    else {
-      pkt->enabled = st->enabled;
-    }
-    for (uint i = 0; i < Max_NVariables; ++i) {
-      const uint vbl_idx =
-        variable_of_channel(st->pc, IdxElt(st->channels, channel), i, 1);
-      if (vbl_idx >= Max_NVariables)  break;
-      pkt->values[i] = st->values[vbl_idx];
-    }
-    channel->reply = 0;
-    send_Packet(pkt, &channel->host, st);
+    const uint32_t priority =
+      (st->enabled != 0 && st->enabled < pkt->enabled) ? UINT32_MAX : st->enabled;
+    CMD_send_to(channel, st, priority, pkt->src_seq, pkt);
     return 1;
   }
 
