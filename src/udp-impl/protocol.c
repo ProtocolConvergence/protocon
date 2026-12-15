@@ -299,7 +299,7 @@ lookup_host(struct sockaddr_storage* host, uint id)
   if (!f) {
     BailOut(-1, "fopen()");
   }
-  nmatched = fscanf(f, "%128s %128s", hostname, portname);
+  nmatched = fscanf(f, "%127s %127s", hostname, portname);
   if (nmatched < 2)
     BailOut(-1, "fscanf()");
   fclose(f);
@@ -1036,42 +1036,23 @@ on_signal(int sig)
   else terminating = 1;
 }
 
-/** Initializes timeout */
 static
-  int
-init_timeout(timer_t* timeout_id)
+  int64_t
+monotonic_ms(void)
 {
-  struct sigevent timeout_sigevent[1];
-  int stat = 0;
-  Zeroize( *timeout_sigevent );
-  timeout_sigevent->sigev_notify = SIGEV_NONE;
-  stat = timer_create(CLOCK_REALTIME, timeout_sigevent, timeout_id);
-  if (stat != 0)
-    BailOut(stat, "timer_create()");
-  return 0;
-}
-
-/** Resets timeout */
-static 
-  int
-reset_timeout(timer_t timeout_id, uint timeout_ms) {
-  struct itimerspec timeout_spec[1];
-  int stat = 0;
-  Zeroize( *timeout_spec );
-  timeout_spec->it_value.tv_sec = timeout_ms / 1000;
-  timeout_spec->it_value.tv_nsec = 1000000 * (timeout_ms % 1000);
-  stat = timer_settime(timeout_id, 0, timeout_spec, 0);
-  if (stat != 0)
-    BailOut(stat, "timer_settime()");
-  return 0;
+  struct timespec now;
+  if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+    perror("clock_gettime()");
+    exit(EXIT_FAILURE);
+  }
+  return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 int main(int argc, char** argv)
 {
   State* st = &StateOfThisProcess;
   int argi = 1;
-  timer_t timeout_id;
-  uint timeout_ms = 0;
+  int64_t deadline_monotonic_ms = 0;
   struct sigaction action = {.sa_handler = on_signal};
   (void) argc;
 
@@ -1106,13 +1087,13 @@ int main(int argc, char** argv)
     argi += 1;
   }
 
-  init_timeout(&timeout_id);
-
   while (!terminating)
   {
     Packet pkt[1];
     struct pollfd pfd = {.fd = st->fd, .events = POLLIN};
-    int stat = poll(&pfd, 1, timeout_ms);
+    /* Keep the original deadline across receives and interrupted polls. */
+    int64_t remaining_ms = deadline_monotonic_ms - monotonic_ms();
+    int stat = poll(&pfd, 1, remaining_ms > 0 ? (int)remaining_ms : 0);
 
     if (terminating)
       break;
@@ -1142,7 +1123,7 @@ int main(int argc, char** argv)
     if (stat == 0) {
       // We hit timeout, resend things.
       handle_timeout(st);
-      reset_timeout(timeout_id, QuickTimeoutMS);
+      deadline_monotonic_ms = monotonic_ms() + QuickTimeoutMS;
     }
     else if (stat == 1) {
       // Ok got message.
@@ -1151,7 +1132,7 @@ int main(int argc, char** argv)
         if (2 == handle_recv(pkt, channel, st)) {
           // We broadcasted to all neighbors,
           // so a timeout would duplicate that traffic at best.
-          reset_timeout(timeout_id, QuickTimeoutMS);
+          deadline_monotonic_ms = monotonic_ms() + QuickTimeoutMS;
         }
       }
     }
@@ -1159,16 +1140,7 @@ int main(int argc, char** argv)
       // Handle error
       failmsg("Some error in poll()");
     }
-
-    {
-      struct itimerspec timeout_info[1];
-      if (0 == timer_gettime(timeout_id, timeout_info)) {
-        timeout_ms = timeout_info->it_value.tv_sec * 1000;
-        timeout_ms += timeout_info->it_value.tv_nsec / 1000000;
-      }
-    }
   }
-  timer_delete(timeout_id);
   lose_State(st);
   return 0;
 }
